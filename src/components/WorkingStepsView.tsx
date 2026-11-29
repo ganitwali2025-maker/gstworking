@@ -39,31 +39,26 @@ export default function WorkingStepsView({
   const recoData = useLiveReconciliation(workingMonth);
 
   // Live sync with Old ITC pool
+  // TODO: naya logic yahan
   const oldItcData = useMemo(() => {
-    try {
-      return syncOldItcPool(workingMonth);
-    } catch (e) {
-      console.error('Failed to sync Old ITC pool:', e);
-      return {
-        oldItcItems: [],
-        pendingItems: [],
-        matchedClaimItems: [],
-        notClaimItems: [],
-        supplierRiskSummary: [],
-        pendingCount: 0,
-        pendingTotalItc: 0,
-        notClaimCount: 0,
-        notClaimTotalItc: 0
-      };
-    }
+    return {
+      oldItcItems: [],
+      pendingItems: [],
+      matchedClaimItems: [],
+      notClaimItems: [],
+      supplierRiskSummary: [],
+      pendingCount: 0,
+      pendingTotalItc: 0,
+      matchedCount: 0,
+      matchedTotalItc: 0,
+      notClaimCount: 0,
+      notClaimTotalItc: 0
+    };
   }, [workingMonth, oldItcVersion]);
 
   // Single source total for Not Claim / Not Match ITC at risk
-  const notClaimRiskTotal = useMemo(() => {
-    const sumNotMatch = recoData.notMatch.reduce((sum, r) => sum + (r.igst + r.cgst + r.sgst), 0);
-    const sumNotIn2b = recoData.notIn2b.reduce((sum, r) => sum + (r.igst + r.cgst + r.sgst), 0);
-    return round2(sumNotMatch + sumNotIn2b);
-  }, [recoData]);
+  // TODO: naya logic yahan
+  const notClaimRiskTotal = 0;
 
   // Listen to old-itc-updated events
   useEffect(() => {
@@ -295,7 +290,8 @@ export default function WorkingStepsView({
                 className="step-card-badge"
                 style={{ color: '#6D28D9', fontWeight: 700, fontSize: '13px' }}
               >
-                {oldItcData.matchedCount} Invoices
+                {/* TODO: naya logic yahan */}
+                0 Invoices
               </span>
             </div>
             <div className="step-card-body">
@@ -420,7 +416,8 @@ export default function WorkingStepsView({
                 className="step-card-badge"
                 style={{ color: '#7F1D1D', fontWeight: 700, fontSize: '13px' }}
               >
-                {recoData.summary.notMatchCount + recoData.summary.notIn2bCount} Invoices
+                {/* TODO: naya logic yahan */}
+                0 Invoices
               </span>
             </div>
             <div className="step-card-body">
@@ -487,7 +484,8 @@ export default function WorkingStepsView({
                 className="step-card-badge"
                 style={{ color: '#7f1d1d', fontWeight: 700, fontSize: '13px' }}
               >
-                {recoData.summary.notInBookCount} Invoices
+                {/* TODO: naya logic yahan */}
+                0 Invoices
               </span>
             </div>
             <div className="step-card-body">
@@ -550,7 +548,8 @@ export default function WorkingStepsView({
                 className="step-card-badge"
                 style={{ color: '#7f1d1d', fontWeight: 700, fontSize: '13px' }}
               >
-                {recoData.summary.notIn2bCount} Invoices
+                {/* TODO: naya logic yahan */}
+                0 Invoices
               </span>
             </div>
             <div className="step-card-body">

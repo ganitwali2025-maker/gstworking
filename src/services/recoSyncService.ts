@@ -324,6 +324,17 @@ export function computeLiveReconciliation(workingMonth: string = 'Oct-2026'): Li
     isMonthAllowedInReco(g.month, workingMonth)
   );
 
+  // Duplicate check map across allowed GSTR-2B months
+  const gstr2bInvMonthMap = new Map<string, string[]>();
+  candidate2bRecords.forEach((g) => {
+    const key = `${cleanStr(g.gstin)}_${cleanInv(g.invNo)}`;
+    const existing = gstr2bInvMonthMap.get(key) || [];
+    if (!existing.includes(g.month)) {
+      existing.push(g.month);
+    }
+    gstr2bInvMonthMap.set(key, existing);
+  });
+
   const sorted2bRecords = [...candidate2bRecords].sort(
     (a, b) => getMonthPriority(a.month, workingMonth) - getMonthPriority(b.month, workingMonth)
   );

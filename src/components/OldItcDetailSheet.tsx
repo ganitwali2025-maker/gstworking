@@ -72,62 +72,25 @@ export default function OldItcDetailSheet({
   }, [syncResult.matchedClaimItems, workingMonth]);
 
   // Filter pool items: ONLY matched verified invoices appear in Old ITC sheet
-  const filteredItems = useMemo(() => {
-    return syncResult.matchedClaimItems.filter((item) => {
-      // Claim Month filter
-      if (claimMonthFilter !== 'ALL') {
-        const cMonth = item.claimMonth || item.month2b;
-        if (cMonth !== claimMonthFilter) return false;
-      }
-
-      // Search term
-      if (searchTerm.trim()) {
-        const q = searchTerm.toLowerCase();
-        const matchName = item.supplierName.toLowerCase().includes(q);
-        const matchGst = item.gstin.toLowerCase().includes(q);
-        const matchInv = item.invNo.toLowerCase().includes(q);
-        const matchReason = (item.reason || '').toLowerCase().includes(q);
-        const matchBookMonth = (item.originalMonth || '').toLowerCase().includes(q);
-        const match2bMonth = (item.month2b || '').toLowerCase().includes(q);
-        const matchClaimMonth = (item.claimMonth || '').toLowerCase().includes(q);
-        if (!matchName && !matchGst && !matchInv && !matchReason && !matchBookMonth && !match2bMonth && !matchClaimMonth) {
-          return false;
-        }
-      }
-
-      return true;
-    });
-  }, [syncResult.matchedClaimItems, claimMonthFilter, searchTerm]);
+  // TODO: naya logic yahan
+  const filteredItems = useMemo<OldItcItem[]>(() => {
+    return [];
+  }, [claimMonthFilter, searchTerm]);
 
   // Totals of filtered items (Books amounts)
+  // TODO: naya logic yahan
   const summaryValues = useMemo(() => {
-    let taxable = 0;
-    let igst = 0;
-    let cgst = 0;
-    let sgst = 0;
-    let totalTax = 0;
-    let grandTotal = 0;
-
-    filteredItems.forEach((r) => {
-      taxable += r.bTaxable;
-      igst += r.bIgst;
-      cgst += r.bCgst;
-      sgst += r.bSgst;
-    });
-
-    totalTax = igst + cgst + sgst;
-    grandTotal = taxable + totalTax;
-
-    return { taxable, igst, cgst, sgst, totalTax, grandTotal };
+    return { taxable: 0, igst: 0, cgst: 0, sgst: 0, totalTax: 0, grandTotal: 0 };
   }, [filteredItems]);
 
   // Banner statistics
-  const matchedAndVerifiedCount = syncResult.matchedCount;
-  const stillNotClaimedCount = syncResult.notClaimCount;
-  const bannerTotalInvoices = matchedAndVerifiedCount + stillNotClaimedCount;
-  const matchedPct = bannerTotalInvoices > 0 ? Math.round((matchedAndVerifiedCount / bannerTotalInvoices) * 100) : 0;
-  const stillNotClaimedPct = bannerTotalInvoices > 0 ? Math.round((stillNotClaimedCount / bannerTotalInvoices) * 100) : 0;
-  const totalItcClaimed = syncResult.matchedTotalItc;
+  // TODO: naya logic yahan
+  const matchedAndVerifiedCount = 0;
+  const stillNotClaimedCount = 0;
+  const bannerTotalInvoices = 0;
+  const matchedPct = 0;
+  const stillNotClaimedPct = 0;
+  const totalItcClaimed = 0;
 
   // Move to Not Claim handler
   const handleMoveToNotClaim = (item: OldItcItem) => {
@@ -503,7 +466,7 @@ export default function OldItcDetailSheet({
               {filteredItems.length === 0 ? (
                 <tr>
                   <td colSpan={15} style={{ textAlign: 'center', padding: '36px', color: '#64748b', fontSize: '14px' }}>
-                    No verified Old ITC invoices match the search or filter criteria.
+                    No data
                   </td>
                 </tr>
               ) : (

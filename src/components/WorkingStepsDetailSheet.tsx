@@ -215,28 +215,21 @@ export default function WorkingStepsDetailSheet({
       totalContext = recoData.summary.totalCount;
       count = recoData.summary.matchedCount;
     } else if (category === 'not-in-book') {
-      selectedRows = recoData.notInBook.map((r) => ({
-        ...r,
-        status: r.status || 'Not in Purchase Register'
-      }));
-
-      totalContext = recoData.summary.notInBookCount + recoData.summary.matchedCount;
-      count = recoData.summary.notInBookCount;
+      // TODO: naya logic yahan
+      selectedRows = [];
+      totalContext = 0;
+      count = 0;
     } else if (category === 'not-match') {
-      selectedRows = recoData.notMatch.map((r) => ({
-        ...r,
-        status: 'Not Match'
-      }));
-      totalContext = recoData.summary.totalCount;
-      count = recoData.summary.notMatchCount;
+      // TODO: naya logic yahan
+      selectedRows = [];
+      totalContext = 0;
+      count = 0;
     } else {
-      // category === 'not-in-2b': Single Source of Truth from Reco
-      selectedRows = recoData.notIn2b.map((r) => ({
-        ...r,
-        status: 'Not in GSTR-2B'
-      }));
-      totalContext = recoData.summary.totalCount;
-      count = recoData.summary.notIn2bCount;
+      // category === 'not-in-2b'
+      // TODO: naya logic yahan
+      selectedRows = [];
+      totalContext = 0;
+      count = 0;
     }
 
     const pct = totalContext > 0 ? ((count / totalContext) * 100).toFixed(1) : '0.0';
@@ -463,7 +456,7 @@ export default function WorkingStepsDetailSheet({
           style={{
             background: '#ffffff',
             border: '1.5px solid #e2e8f0',
-            borderLeft: `4px solid ${categoryRows.length === (category === 'not-match' ? recoData.summary.notMatchCount : recoData.summary.notIn2bCount) ? '#16a34a' : '#dc2626'}`,
+            borderLeft: '4px solid #16a34a',
             padding: '8px 16px',
             marginBottom: '12px',
             display: 'flex',
@@ -476,13 +469,9 @@ export default function WorkingStepsDetailSheet({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span>
-              Reco: Not Match {recoData.summary.notMatchCount} + Not in 2B {recoData.summary.notIn2bCount} = {recoData.summary.notMatchCount + recoData.summary.notIn2bCount} | Is sheet: {categoryRows.length}
+              {/* TODO: naya logic yahan */}
+              Invoices: {categoryRows.length}
             </span>
-            {categoryRows.length === (category === 'not-match' ? recoData.summary.notMatchCount : recoData.summary.notIn2bCount) ? (
-              <span style={{ color: '#16a34a', fontSize: '13.5px' }}>✔</span>
-            ) : (
-              <span style={{ color: '#dc2626', fontSize: '13.5px' }}>⚠️</span>
-            )}
           </div>
           <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>
             Working Month: {workingMonth}
@@ -823,7 +812,7 @@ export default function WorkingStepsDetailSheet({
                 {filteredRows.length === 0 ? (
                   <tr>
                     <td colSpan={20} style={{ padding: '42px 16px', textAlign: 'center', color: '#6B6690', fontSize: '14px', fontWeight: 600 }}>
-                      No invoices found matching selected criteria.
+                      No data
                     </td>
                   </tr>
                 ) : (
@@ -900,25 +889,20 @@ export default function WorkingStepsDetailSheet({
                       {/* Govt 2B Amounts */}
                       {category === 'not-match' ? (
                         <>
-                          <td style={{ width: '110px', minWidth: '110px', textAlign: 'right', background: Math.abs(row.taxable - (row.gTaxable ?? row.taxable)) > 1 ? '#fee2e2' : '#ECFEFF', fontWeight: 600, color: Math.abs(row.taxable - (row.gTaxable ?? row.taxable)) > 1 ? '#dc2626' : '#1E1747' }}>
+                          <td style={{ width: '110px', minWidth: '110px', textAlign: 'right', background: '#ECFEFF', fontWeight: 600, color: '#1E1747' }}>
                             {renderAmountCell(row.gTaxable ?? 0)}
-                            {Math.abs(row.taxable - (row.gTaxable ?? row.taxable)) > 1 && ((row.gTaxable ?? 0) > row.taxable ? ' ▲' : ' ▼')}
                           </td>
-                          <td style={{ width: '95px', minWidth: '95px', textAlign: 'right', background: Math.abs(row.igst - (row.gIgst ?? row.igst)) > 1 ? '#fee2e2' : '#ECFEFF', fontWeight: 600, color: Math.abs(row.igst - (row.gIgst ?? row.igst)) > 1 ? '#dc2626' : '#1E1747' }}>
+                          <td style={{ width: '95px', minWidth: '95px', textAlign: 'right', background: '#ECFEFF', fontWeight: 600, color: '#1E1747' }}>
                             {renderAmountCell(row.gIgst ?? 0)}
-                            {Math.abs(row.igst - (row.gIgst ?? row.igst)) > 1 && ((row.gIgst ?? 0) > row.igst ? ' ▲' : ' ▼')}
                           </td>
-                          <td style={{ width: '95px', minWidth: '95px', textAlign: 'right', background: Math.abs(row.cgst - (row.gCgst ?? row.cgst)) > 1 ? '#fee2e2' : '#ECFEFF', fontWeight: 600, color: Math.abs(row.cgst - (row.gCgst ?? row.cgst)) > 1 ? '#dc2626' : '#1E1747' }}>
+                          <td style={{ width: '95px', minWidth: '95px', textAlign: 'right', background: '#ECFEFF', fontWeight: 600, color: '#1E1747' }}>
                             {renderAmountCell(row.gCgst ?? 0)}
-                            {Math.abs(row.cgst - (row.gCgst ?? row.cgst)) > 1 && ((row.gCgst ?? 0) > row.cgst ? ' ▲' : ' ▼')}
                           </td>
-                          <td style={{ width: '95px', minWidth: '95px', textAlign: 'right', background: Math.abs(row.sgst - (row.gSgst ?? row.sgst)) > 1 ? '#fee2e2' : '#ECFEFF', fontWeight: 600, color: Math.abs(row.sgst - (row.gSgst ?? row.sgst)) > 1 ? '#dc2626' : '#1E1747' }}>
+                          <td style={{ width: '95px', minWidth: '95px', textAlign: 'right', background: '#ECFEFF', fontWeight: 600, color: '#1E1747' }}>
                             {renderAmountCell(row.gSgst ?? 0)}
-                            {Math.abs(row.sgst - (row.gSgst ?? row.sgst)) > 1 && ((row.gSgst ?? 0) > row.sgst ? ' ▲' : ' ▼')}
                           </td>
-                          <td style={{ width: '115px', minWidth: '115px', textAlign: 'right', background: Math.abs(row.total - (row.gTotal ?? row.total)) > 1 ? '#fee2e2' : '#ECFEFF', fontWeight: 700, color: Math.abs(row.total - (row.gTotal ?? row.total)) > 1 ? '#dc2626' : '#7F1D1D' }}>
+                          <td style={{ width: '115px', minWidth: '115px', textAlign: 'right', background: '#ECFEFF', fontWeight: 700, color: '#7F1D1D' }}>
                             {renderAmountCell(row.gTotal ?? 0, true)}
-                            {Math.abs(row.total - (row.gTotal ?? row.total)) > 1 && ((row.gTotal ?? 0) > row.total ? ' ▲' : ' ▼')}
                           </td>
                         </>
                       ) : (
@@ -1030,7 +1014,7 @@ export default function WorkingStepsDetailSheet({
                 {filteredRows.length === 0 ? (
                   <tr>
                     <td colSpan={12} style={{ padding: '42px 16px', textAlign: 'center', color: '#6B6690', fontSize: '14px', fontWeight: 600 }}>
-                      No invoices found matching selected criteria.
+                      No data
                     </td>
                   </tr>
                 ) : (

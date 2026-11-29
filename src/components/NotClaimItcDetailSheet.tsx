@@ -53,114 +53,19 @@ export default function NotClaimItcDetailSheet({
   const recoData = useLiveReconciliation(workingMonth);
 
   // Derive Not Claim / Not Match items strictly from Reco
+  // TODO: naya logic yahan
   const baseItems = useMemo<OldItcItem[]>(() => {
-    const list: OldItcItem[] = [];
-
-    // 1. Not Match items from Reco
-    recoData.notMatch.forEach((r) => {
-      const bTaxable = round2(r.taxable || 0);
-      const bIgst = round2(r.igst || 0);
-      const bCgst = round2(r.cgst || 0);
-      const bSgst = round2(r.sgst || 0);
-      const bTotal = round2(r.total || (bTaxable + bIgst + bCgst + bSgst));
-
-      const gTaxable = round2(r.gTaxable ?? 0);
-      const gIgst = round2(r.gIgst ?? 0);
-      const gCgst = round2(r.gCgst ?? 0);
-      const gSgst = round2(r.gSgst ?? 0);
-      const gTotal = round2(r.gTotal ?? (gTaxable + gIgst + gCgst + gSgst));
-
-      list.push({
-        id: r.id,
-        originalMonth: r.month2b || workingMonth,
-        date: r.date || '',
-        invNo: r.invNo || '',
-        gInvNo: r.gInvNo || r.invNo || '',
-        gstin: r.gstin || '',
-        supplierName: r.supplierName || '',
-        bTaxable,
-        bIgst,
-        bCgst,
-        bSgst,
-        bTotal,
-        gTaxable,
-        gIgst,
-        gCgst,
-        gSgst,
-        gTotal,
-        reason: r.reason || 'Not Match: Tax Mismatch',
-        mismatchFields: r.mismatchFields || ['Tax Mismatch'],
-        itcMatchRatio: '4/6',
-        status: 'Not Claim',
-        month2b: r.month2b || workingMonth,
-        claimMonth: '-',
-        pendingMonthsCount: 1,
-        auditStatus: r.auditStatus || 'Pending',
-        auditNote: r.auditNote || '',
-        updatedAt: Date.now()
-      });
-    });
-
-    // 2. Not in GSTR-2B items from Reco
-    recoData.notIn2b.forEach((r) => {
-      const bTaxable = round2(r.taxable || 0);
-      const bIgst = round2(r.igst || 0);
-      const bCgst = round2(r.cgst || 0);
-      const bSgst = round2(r.sgst || 0);
-      const bTotal = round2(r.total || (bTaxable + bIgst + bCgst + bSgst));
-
-      list.push({
-        id: r.id,
-        originalMonth: workingMonth,
-        date: r.date || '',
-        invNo: r.invNo || '',
-        gstin: r.gstin || '',
-        supplierName: r.supplierName || '',
-        bTaxable,
-        bIgst,
-        bCgst,
-        bSgst,
-        bTotal,
-        gTaxable: 0,
-        gIgst: 0,
-        gCgst: 0,
-        gSgst: 0,
-        gTotal: 0,
-        reason: r.reason || 'Not in 2B: supplier ne return file nahi kiya (possible quarterly filer)',
-        mismatchFields: ['GSTR-2B Missing'],
-        itcMatchRatio: '0/6',
-        status: 'Not Claim',
-        month2b: '-',
-        claimMonth: '-',
-        pendingMonthsCount: 1,
-        auditStatus: r.auditStatus || 'Pending',
-        auditNote: r.auditNote || '',
-        updatedAt: Date.now()
-      });
-    });
-
-    return list;
-  }, [recoData, workingMonth]);
+    return [];
+  }, []);
 
   // Sync metrics from base items
+  // TODO: naya logic yahan
   const syncResult = useMemo(() => {
-    const notClaimCount = baseItems.length;
-    const notClaimTotalItc = round2(
-      baseItems.reduce((acc, r) => acc + (r.bIgst + r.bCgst + r.bSgst), 0)
-    );
-    const uniqueSuppliers = Array.from(new Set(baseItems.map((r) => r.gstin)));
     return {
-      notClaimCount,
-      notClaimTotalItc,
-      notClaimItems: baseItems,
-      supplierRiskSummary: uniqueSuppliers.map((gstin) => ({
-        gstin,
-        supplierName: baseItems.find((r) => r.gstin === gstin)?.supplierName || '',
-        count: baseItems.filter((r) => r.gstin === gstin).length,
-        totalItc: baseItems
-          .filter((r) => r.gstin === gstin)
-          .reduce((sum, r) => sum + (r.bIgst + r.bCgst + r.bSgst), 0)
-      }))
+      notClaimCount: 0,
+      notClaimTotalItc: 0,
+      notClaimItems: [],
+      supplierRiskSummary: []
     };
   }, [baseItems]);
 
@@ -172,70 +77,20 @@ export default function NotClaimItcDetailSheet({
   }, []);
 
   // Filter Not Claim / Not Match items from all unmatched pool items
-  const filteredItems = useMemo(() => {
-    return baseItems.filter((item) => {
-      // Month filter
-      if (monthFilter !== 'ALL' && item.originalMonth !== monthFilter) {
-        return false;
-      }
-
-      // Search term
-      if (searchTerm.trim()) {
-        const q = searchTerm.toLowerCase();
-        const matchName = item.supplierName.toLowerCase().includes(q);
-        const matchGst = item.gstin.toLowerCase().includes(q);
-        const matchInv = item.invNo.toLowerCase().includes(q);
-        const matchReason = (item.reason || '').toLowerCase().includes(q);
-        if (!matchName && !matchGst && !matchInv && !matchReason) {
-          return false;
-        }
-      }
-
-      return true;
-    });
+  // TODO: naya logic yahan
+  const filteredItems = useMemo<OldItcItem[]>(() => {
+    return [];
   }, [baseItems, monthFilter, searchTerm]);
 
   // Unique months available
   const availableMonths = useMemo(() => {
-    const set = new Set<string>();
-    baseItems.forEach((i) => {
-      if (i.originalMonth) set.add(i.originalMonth);
-    });
-    return Array.from(set);
+    return [];
   }, [baseItems]);
 
   // Totals of filtered items (Books & 2B)
+  // TODO: naya logic yahan
   const summaryValues = useMemo(() => {
-    let taxable = 0;
-    let igst = 0;
-    let cgst = 0;
-    let sgst = 0;
-    let gTaxable = 0;
-    let gIgst = 0;
-    let gCgst = 0;
-    let gSgst = 0;
-    let gTotal = 0;
-
-    filteredItems.forEach((r) => {
-      taxable += r.bTaxable;
-      igst += r.bIgst;
-      cgst += r.bCgst;
-      sgst += r.bSgst;
-
-      const has2b = Boolean(r.month2b || r.gTaxable || r.gIgst || r.gCgst || r.gSgst) && !r.reason?.includes('Not in 2B');
-      if (has2b) {
-        gTaxable += r.gTaxable;
-        gIgst += r.gIgst;
-        gCgst += r.gCgst;
-        gSgst += r.gSgst;
-        gTotal += r.gTotal;
-      }
-    });
-
-    const totalTax = igst + cgst + sgst;
-    const grandTotal = taxable + totalTax;
-
-    return { taxable, igst, cgst, sgst, totalTax, grandTotal, gTaxable, gIgst, gCgst, gSgst, gTotal };
+    return { taxable: 0, igst: 0, cgst: 0, sgst: 0, totalTax: 0, grandTotal: 0, gTaxable: 0, gIgst: 0, gCgst: 0, gSgst: 0, gTotal: 0 };
   }, [filteredItems]);
 
   // Move back to Old ITC handler
@@ -734,7 +589,7 @@ export default function NotClaimItcDetailSheet({
             {filteredItems.length === 0 ? (
               <tr>
                 <td colSpan={19} style={{ textAlign: 'center', padding: '36px', color: '#64748b', fontSize: '14px' }}>
-                  No Not Claim / Not Match ITC invoices found for this period.
+                  No data
                 </td>
               </tr>
             ) : (
