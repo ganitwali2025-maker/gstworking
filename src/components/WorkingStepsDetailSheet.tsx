@@ -215,86 +215,10 @@ export default function WorkingStepsDetailSheet({
       totalContext = recoData.summary.totalCount;
       count = recoData.summary.matchedCount;
     } else if (category === 'not-in-book') {
-      // Load all Books records across all months to check if an entry was made in later months
-      let allBooks: any[] = [];
-      try {
-        const raw = localStorage.getItem('itc_register_v1');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) allBooks = parsed;
-        }
-      } catch {}
-      if (!allBooks.length) {
-        allBooks = (defaultRegisters as any)?.itc || [];
-      }
-
-      // Filter out debit notes
-      const regularBooks = allBooks.filter((b) => {
-        const inv = String(b.invNo || b.n || '').toUpperCase();
-        const tax = Number(b.taxable || b.t || 0);
-        return !inv.includes('DBN') && tax >= 0;
-      });
-
-      const matchedBookIds = new Set<string>();
-
-      selectedRows = recoData.notInBook.map((r) => {
-        const rGstinClean = cleanStr(r.gstin);
-        const rInvClean = cleanInv(r.invNo);
-        const rTaxable = round2(Number(r.taxable || 0));
-        const rIgst = round2(Number(r.igst || 0));
-        const rCgst = round2(Number(r.cgst || 0));
-        const rSgst = round2(Number(r.sgst || 0));
-
-        // Check against regular books (strictly 1-to-1 matching to prevent double-counting)
-        let isEntryDone = false;
-        for (const b of regularBooks) {
-          const bId = b.id || `${cleanStr(b.gstin || b.g)}_${cleanInv(b.invNo || b.n)}`;
-          if (matchedBookIds.has(bId)) continue;
-
-          const bGstinClean = cleanStr(b.gstin || b.g);
-          const bInvClean = cleanInv(b.invNo || b.n);
-          if (bGstinClean !== rGstinClean || bInvClean !== rInvClean) continue;
-
-          let rawTaxable = typeof b.taxable === 'number' ? b.taxable : (typeof b.t === 'number' ? b.t : 0);
-          let rawIgst = typeof b.igst === 'number' ? b.igst : (typeof b.i === 'number' ? b.i : 0);
-          let rawCgst = typeof b.cgst === 'number' ? b.cgst : (typeof b.c === 'number' ? b.c : 0);
-          let rawSgst = typeof b.sgst === 'number' ? b.sgst : (typeof b.s === 'number' ? b.s : 0);
-
-          // Support amounts stored either directly in rupees or in paise
-          let bTaxable = round2(rawTaxable);
-          let bIgst = round2(rawIgst);
-          let bCgst = round2(rawCgst);
-          let bSgst = round2(rawSgst);
-
-          if (Math.abs(bTaxable - rTaxable) > 1.00 && Math.abs(round2(rawTaxable / 100) - rTaxable) <= 1.00) {
-            bTaxable = round2(rawTaxable / 100);
-            bIgst = round2(rawIgst / 100);
-            bCgst = round2(rawCgst / 100);
-            bSgst = round2(rawSgst / 100);
-          } else if (Math.abs(rawTaxable) >= 100000 && Math.abs(bTaxable - rTaxable) > 1.00) {
-            bTaxable = round2(rawTaxable / 100);
-            bIgst = round2(rawIgst / 100);
-            bCgst = round2(rawCgst / 100);
-            bSgst = round2(rawSgst / 100);
-          }
-
-          const taxMatch = Math.abs(bTaxable - rTaxable) <= 1.00;
-          const igstMatch = Math.abs(bIgst - rIgst) <= 1.00;
-          const cgstMatch = Math.abs(bCgst - rCgst) <= 1.00;
-          const sgstMatch = Math.abs(bSgst - rSgst) <= 1.00;
-
-          if (taxMatch && igstMatch && cgstMatch && sgstMatch) {
-            matchedBookIds.add(bId);
-            isEntryDone = true;
-            break;
-          }
-        }
-
-        return {
-          ...r,
-          status: isEntryDone ? 'Entry Done' : 'Not in Purchase Register'
-        };
-      });
+      selectedRows = recoData.notInBook.map((r) => ({
+        ...r,
+        status: r.status || 'Not in Purchase Register'
+      }));
 
       totalContext = recoData.summary.notInBookCount + recoData.summary.matchedCount;
       count = recoData.summary.notInBookCount;
@@ -1134,6 +1058,15 @@ export default function WorkingStepsDetailSheet({
                       </td>
                       <td style={{ width: '100px', minWidth: '100px', textAlign: 'center', color: '#1E1747', fontWeight: 600 }}>
                         {row.month2b}
+                        {row.hasDuplicateMonth && (
+                          <span
+                            className="duplicate-warn-tag"
+                            title={`⚠️ Duplicate Warning: Invoice also found in ${row.duplicateMonthsList?.join(', ')}`}
+                            style={{ marginLeft: '4px', cursor: 'pointer', fontSize: '12px' }}
+                          >
+                            ⚠️
+                          </span>
+                        )}
                       </td>
                       <td style={{ width: '110px', minWidth: '110px', color: '#1E1747', whiteSpace: 'nowrap', fontWeight: 500 }}>
                         {row.date}

@@ -1,4 +1,4 @@
-import { cleanStr, cleanInv, round2, ALL_FY_MONTHS, getFyMonthList } from './recoSyncService';
+import { cleanStr, cleanInv, round2, ALL_FY_MONTHS, getFyMonthList, isMonthAllowedInReco } from './recoSyncService';
 import defaultRegisters from '../data/defaultRegisters.json';
 
 export interface OldItcItem {
@@ -274,6 +274,8 @@ export function syncOldItcPool(workingMonth: string = 'Oct-2026', itcClaimLastDa
 
     for (const g of gstr2bRows) {
       if (used2bIds.has(g.id)) continue;
+      const gMonth = parseRowMonth(g);
+      if (!isMonthAllowedInReco(gMonth, workingMonth)) continue;
       const gGstinClean = cleanStr(g.gstin || g.g);
       const gInvClean = cleanInv(g.invNo || g.n);
 

@@ -14,6 +14,7 @@ export type RecoStatus =
   | 'Not Match'
   | 'Not in GSTR-2B'
   | 'Not in Purchase Register'
+  | 'Entry Done'
   | 'Debit Note';
 
 export type AuditStatus = 'Verified' | 'Query' | 'Pending';
@@ -350,19 +351,33 @@ export const ALL_FY_MONTHS = [
   { value: 'Mar-2027', label: 'March-2027', short: 'Mar' }
 ];
 
+export function getMonthChronologicalIndex(mStr: string): number {
+  const clean = String(mStr || '').trim();
+  const parts = clean.split('-');
+  const mon = parts[0] || '';
+  const yr = parseInt(parts[1], 10) || 2026;
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const mIdx = MONTHS.indexOf(mon);
+  return yr * 12 + (mIdx !== -1 ? mIdx : 0);
+}
+
+export function isMonthAllowedInReco(targetM: string, workingM: string): boolean {
+  if (!targetM || !workingM) return true;
+  return getMonthChronologicalIndex(targetM) <= getMonthChronologicalIndex(workingM);
+}
+
 // GSTR-2B Month Search Priority function:
 // 1. Same working month = 0 (Highest)
-// 2. Next/future months = 10 + distance
-// 3. Previous/past months = 100 + distance
+// 2. Previous/past months = 10 + distance (closer past month has higher priority)
+// 3. Future months = 99999 (strictly excluded from Reco)
 export function getMonthPriority(targetM: string, currentM: string): number {
   if (targetM === currentM) return 0;
-  const currIdx = ALL_FY_MONTHS.findIndex((m) => m.value === currentM);
-  const targetIdx = ALL_FY_MONTHS.findIndex((m) => m.value === targetM);
-  if (currIdx === -1 || targetIdx === -1) return 999;
-  if (targetIdx > currIdx) {
-    return 10 + (targetIdx - currIdx);
+  const targetVal = getMonthChronologicalIndex(targetM);
+  const currVal = getMonthChronologicalIndex(currentM);
+  if (targetVal > currVal) {
+    return 99999;
   }
-  return 100 + (currIdx - targetIdx);
+  return 10 + (currVal - targetVal);
 }
 
 export const parseRecordMonth = (item: any, defaultMonth: string = 'Oct'): string => {
@@ -773,9 +788,14 @@ export default function ReconciliationView({
     const results: ReconciledInvoice[] = [];
     const paired2bIds = new Set<string>();
 
-    // Duplicate check map across all GSTR-2B months
+    // Rule: Candidate GSTR-2B records strictly limited to Working Month and earlier/past months (NO future months)
+    const candidate2bRecords = gstr2bRecords.filter((g) =>
+      isMonthAllowedInReco(g.month, workingMonth)
+    );
+
+    // Duplicate check map across allowed GSTR-2B months
     const gstr2bInvMonthMap = new Map<string, string[]>();
-    gstr2bRecords.forEach((g) => {
+    candidate2bRecords.forEach((g) => {
       const key = `${cleanStr(g.gstin)}_${cleanInv(g.invNo)}`;
       const existing = gstr2bInvMonthMap.get(key) || [];
       if (!existing.includes(g.month)) {
@@ -846,9 +866,8 @@ export default function ReconciliationView({
 
     // Sort candidate GSTR-2B records by month search order:
     // 1) Working month
-    // 2) Next/future months
-    // 3) Previous/past months
-    const sorted2bRecords = [...gstr2bRecords].sort(
+    // 2) Previous/past months
+    const sorted2bRecords = [...candidate2bRecords].sort(
       (a, b) => getMonthPriority(a.month, workingMonth) - getMonthPriority(b.month, workingMonth)
     );
 
@@ -1104,17 +1123,52 @@ export default function ReconciliationView({
       });
     });
 
-    // Step 5: Unpaired GSTR-2B Records for WORKING MONTH ONLY -> "Not in Purchase Register"
-    gstr2bRecords.forEach((g) => {
+    // Step 5: Unpaired GSTR-2B Records for WORKING MONTH ONLY -> "Not in Purchase Register" or "Entry Done"
+    const allRegularBooks = booksRecords.filter((b) => {
+      const inv = String(b.invNo || '').toUpperCase();
+      return !inv.includes('DBN') && b.taxable >= 0 && b.igst >= 0 && b.cgst >= 0 && b.sgst >= 0;
+    });
+    const matchedLaterBookIds = new Set<string>();
+
+    candidate2bRecords.forEach((g) => {
       if (g.month === workingMonth && !paired2bIds.has(g.id)) {
+        const gGstinClean = cleanStr(g.gstin);
+        const gInvClean = cleanInv(g.invNo);
+        const gTaxable = round2(g.taxable);
+        const gIgst = round2(g.igst);
+        const gCgst = round2(g.cgst);
+        const gSgst = round2(g.sgst);
+
+        // Check if entered in regular books of other/later months
+        let isEntryDone = false;
+        for (const b of allRegularBooks) {
+          if (matchedLaterBookIds.has(b.id)) continue;
+          if (b.month === workingMonth) continue;
+          if (cleanStr(b.gstin) !== gGstinClean || cleanInv(b.invNo) !== gInvClean) continue;
+
+          const taxMatch = Math.abs(round2(b.taxable) - gTaxable) <= 1.00;
+          const igstMatch = Math.abs(round2(b.igst) - gIgst) <= 1.00;
+          const cgstMatch = Math.abs(round2(b.cgst) - gCgst) <= 1.00;
+          const sgstMatch = Math.abs(round2(b.sgst) - gSgst) <= 1.00;
+
+          if (taxMatch && igstMatch && cgstMatch && sgstMatch) {
+            matchedLaterBookIds.add(b.id);
+            isEntryDone = true;
+            break;
+          }
+        }
+
         const gTotal = round2(g.taxable + g.igst + g.cgst + g.sgst);
-        const audit = auditNotes[g.id] || auditNotes[`${cleanStr(g.gstin)}_${cleanInv(g.invNo)}`];
+        const audit = auditNotes[g.id] || auditNotes[`${gGstinClean}_${gInvClean}`];
+        const dupMonths = gstr2bInvMonthMap.get(`${gGstinClean}_${gInvClean}`) || [];
+        const hasDup = dupMonths.length > 1;
 
         results.push({
           id: g.id,
-          status: 'Not in Purchase Register',
+          status: isEntryDone ? 'Entry Done' : 'Not in Purchase Register',
           month2b: g.month || workingMonth,
-          hasDuplicateMonth: false,
+          hasDuplicateMonth: hasDup,
+          duplicateMonthsList: dupMonths,
           itcMatchText: '-',
           itcMatchCount: 0,
           mismatchedFields: ['Missing in Purchase Register'],
@@ -1168,7 +1222,7 @@ export default function ReconciliationView({
   // Working Month Books Count (for verification check)
   const booksCount = useMemo(() => {
     if (isLocked && currentLock?.snapshot && currentLock.snapshot.length > 0) {
-      return currentLock.snapshot.filter((r) => r.status !== 'Not in Purchase Register').length;
+      return currentLock.snapshot.filter((r) => r.status !== 'Not in Purchase Register' && r.status !== 'Entry Done').length;
     }
     return booksRecords.filter((b) => b.month === workingMonth).length;
   }, [isLocked, currentLock, booksRecords, workingMonth]);
@@ -1178,9 +1232,11 @@ export default function ReconciliationView({
   // -------------------------------------------------------------
   const filteredRecords = useMemo(() => {
     return reconciledInvoices.filter((r) => {
-      // If statusFilter is 'ALL', show all working month Books invoices (excluding 'Not in Purchase Register')
+      // If statusFilter is 'ALL', show all working month Books invoices (excluding 'Not in Purchase Register' & 'Entry Done')
       if (statusFilter === 'ALL') {
-        if (r.status === 'Not in Purchase Register') return false;
+        if (r.status === 'Not in Purchase Register' || r.status === 'Entry Done') return false;
+      } else if (statusFilter === 'Not in Purchase Register') {
+        if (r.status !== 'Not in Purchase Register' && r.status !== 'Entry Done') return false;
       } else if (r.status !== statusFilter) {
         return false;
       }
@@ -1205,7 +1261,7 @@ export default function ReconciliationView({
   // -------------------------------------------------------------
   const summaryKpis = useMemo(() => {
     // Only Books invoices (Matched, Not Match, Not in GSTR-2B, Debit Note) make up Total Invoices
-    const booksInvoices = reconciledInvoices.filter((r) => r.status !== 'Not in Purchase Register');
+    const booksInvoices = reconciledInvoices.filter((r) => r.status !== 'Not in Purchase Register' && r.status !== 'Entry Done');
     const totalCount = booksInvoices.length;
     const totalItc = booksInvoices.reduce((acc, r) => acc + (r.bIgst + r.bCgst + r.bSgst), 0);
 
@@ -1221,8 +1277,8 @@ export default function ReconciliationView({
     const notIn2bCount = notIn2bList.length;
     const notIn2bItc = notIn2bList.reduce((acc, r) => acc + (r.bIgst + r.bCgst + r.bSgst), 0);
 
-    // ONLY working month unpaired 2B records
-    const notInBookList = reconciledInvoices.filter((r) => r.status === 'Not in Purchase Register');
+    // ONLY working month unpaired 2B records (including those where entry was done in later books)
+    const notInBookList = reconciledInvoices.filter((r) => r.status === 'Not in Purchase Register' || r.status === 'Entry Done');
     const notInBookCount = notInBookList.length;
     const notInBookItc = notInBookList.reduce((acc, r) => acc + (r.gIgst + r.gCgst + r.gSgst), 0);
 
@@ -1947,6 +2003,7 @@ export default function ReconciliationView({
                   const isNotMatch = r.status === 'Not Match';
                   const isNotIn2b = r.status === 'Not in GSTR-2B';
                   const isNotInBook = r.status === 'Not in Purchase Register';
+                  const isEntryDone = r.status === 'Entry Done';
                   const isDebitNote = r.status === 'Debit Note';
 
                   const hasDiff = Math.abs(r.dTaxable) > 1 || Math.abs(r.dIgst) > 1 || Math.abs(r.dCgst) > 1 || Math.abs(r.dSgst) > 1;
@@ -1964,10 +2021,13 @@ export default function ReconciliationView({
                               ? 'pill-not-match'
                               : isNotIn2b
                                 ? 'pill-not-in-2b'
-                                : isNotInBook
-                                  ? 'pill-not-in-book'
-                                  : 'pill-debit-note'
+                                : isEntryDone
+                                  ? 'pill-entry-done'
+                                  : isNotInBook
+                                    ? 'pill-not-in-book'
+                                    : 'pill-debit-note'
                             }`}
+                          style={isEntryDone ? { background: '#dcfce7', color: '#15803d', border: '1.5px solid #86efac' } : undefined}
                         >
                           <span className="reco-status-dot">●</span> {r.status}
                         </span>
@@ -2161,8 +2221,10 @@ export default function ReconciliationView({
                             ? `Debit Note (Purchase Return) – ITC Reduction (${viewingRecord.month2b || 'Oct-2026'})`
                             : viewingRecord.status === 'Not in GSTR-2B'
                               ? `Not in GSTR-2B – Ineligible for ITC until reflected in Govt portal`
-                              : viewingRecord.status === 'Not in Purchase Register'
-                                ? `Not in Purchase Register – Invoice missing in Books of accounts`
+                              : viewingRecord.status === 'Entry Done'
+                                ? `Entry Done – Invoice recorded in Books in a later month`
+                                : viewingRecord.status === 'Not in Purchase Register'
+                                  ? `Not in Purchase Register – Invoice missing in Books of accounts`
                                 : `Mismatch Detected (${viewingRecord.itcMatchText || ''}) – ITC Verification Required`}
                       </span>
                     </div>
@@ -2696,8 +2758,10 @@ export default function ReconciliationView({
                             ? `Debit Note (Purchase Return) – ITC Reduction (${auditingRecord.month2b || 'Oct-2026'})`
                             : auditingRecord.status === 'Not in GSTR-2B'
                               ? `Not in GSTR-2B – Ineligible for ITC until reflected in Govt portal`
-                              : auditingRecord.status === 'Not in Purchase Register'
-                                ? `Not in Purchase Register – Invoice missing in Books of accounts`
+                              : auditingRecord.status === 'Entry Done'
+                                ? `Entry Done – Invoice recorded in Books in a later month`
+                                : auditingRecord.status === 'Not in Purchase Register'
+                                  ? `Not in Purchase Register – Invoice missing in Books of accounts`
                                 : `Mismatch Detected (${auditingRecord.itcMatchText || ''}) – ITC Verification Required`}
                       </span>
                     </div>

@@ -27,6 +27,8 @@ export interface ReconciledItem {
   gTotal?: number;
   reason?: string;
   mismatchFields?: string[];
+  hasDuplicateMonth?: boolean;
+  duplicateMonthsList?: string[];
 }
 
 export interface ReconciledInvoiceSummary {
@@ -100,16 +102,31 @@ export function getFyMonthList(fyStr?: string): { value: string; label: string; 
   });
 }
 
+export function getMonthChronologicalIndex(mStr: string): number {
+  const clean = String(mStr || '').trim();
+  const parts = clean.split('-');
+  const mon = parts[0] || '';
+  const yr = parseInt(parts[1], 10) || 2026;
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const mIdx = MONTHS.indexOf(mon);
+  return yr * 12 + (mIdx !== -1 ? mIdx : 0);
+}
+
+export function isMonthAllowedInReco(targetM: string, workingM: string): boolean {
+  if (!targetM || !workingM) return true;
+  return getMonthChronologicalIndex(targetM) <= getMonthChronologicalIndex(workingM);
+}
+
 export function getMonthPriority(targetM: string, currentM: string, fyStr?: string): number {
   if (targetM === currentM) return 0;
-  const monthList = getFyMonthList(fyStr);
-  const currIdx = monthList.findIndex((m) => m.value === currentM);
-  const targetIdx = monthList.findIndex((m) => m.value === targetM);
-  if (currIdx === -1 || targetIdx === -1) return 999;
-  if (targetIdx > currIdx) {
-    return 10 + (targetIdx - currIdx);
+  const targetVal = getMonthChronologicalIndex(targetM);
+  const currVal = getMonthChronologicalIndex(currentM);
+  if (targetVal > currVal) {
+    // Future month - strictly excluded from Reco
+    return 99999;
   }
-  return 100 + (currIdx - targetIdx);
+  // Past months: closer past month gets lower number (higher search priority)
+  return 10 + (currVal - targetVal);
 }
 
 export const cleanStr = (s?: string): string => (s || '').trim().toUpperCase().replace(/\s+/g, ' ');
@@ -301,8 +318,13 @@ export function computeLiveReconciliation(workingMonth: string = 'Oct-2026'): Li
     });
   });
 
-  // Sort candidate GSTR-2B records by month search priority
-  const sorted2bRecords = [...gstr2bRecords].sort(
+  // Sort candidate GSTR-2B records by month search priority:
+  // Candidate 2B records are strictly limited to Working Month and earlier (NO future months)
+  const candidate2bRecords = gstr2bRecords.filter((g) =>
+    isMonthAllowedInReco(g.month, workingMonth)
+  );
+
+  const sorted2bRecords = [...candidate2bRecords].sort(
     (a, b) => getMonthPriority(a.month, workingMonth) - getMonthPriority(b.month, workingMonth)
   );
 
@@ -504,14 +526,50 @@ export function computeLiveReconciliation(workingMonth: string = 'Oct-2026'): Li
     });
   });
 
-  // Step 5: Unpaired GSTR-2B for WORKING MONTH -> 'Not in Purchase Register'
-  gstr2bRecords.forEach((g) => {
+  // Step 5: Unpaired GSTR-2B for WORKING MONTH -> 'Not in Purchase Register' or 'Entry Done'
+  // Check against regular books across other/later months to verify if entry was done
+  const allRegularBooks = booksRecords.filter((b) => {
+    const inv = String(b.invNo || '').toUpperCase();
+    return !inv.includes('DBN') && b.taxable >= 0 && b.igst >= 0 && b.cgst >= 0 && b.sgst >= 0;
+  });
+  const matchedLaterBookIds = new Set<string>();
+
+  candidate2bRecords.forEach((g) => {
     if (g.month === workingMonth && !paired2bIds.has(g.id)) {
+      const gGstinClean = cleanStr(g.gstin);
+      const gInvClean = cleanInv(g.invNo);
+      const gTaxable = round2(g.taxable);
+      const gIgst = round2(g.igst);
+      const gCgst = round2(g.cgst);
+      const gSgst = round2(g.sgst);
+
+      // 6-field match against regular books in other months (e.g. Sep Books when working month is Aug)
+      let isEntryDone = false;
+      for (const b of allRegularBooks) {
+        if (matchedLaterBookIds.has(b.id)) continue;
+        if (b.month === workingMonth) continue;
+        if (cleanStr(b.gstin) !== gGstinClean || cleanInv(b.invNo) !== gInvClean) continue;
+
+        const taxMatch = Math.abs(round2(b.taxable) - gTaxable) <= 1.00;
+        const igstMatch = Math.abs(round2(b.igst) - gIgst) <= 1.00;
+        const cgstMatch = Math.abs(round2(b.cgst) - gCgst) <= 1.00;
+        const sgstMatch = Math.abs(round2(b.sgst) - gSgst) <= 1.00;
+
+        if (taxMatch && igstMatch && cgstMatch && sgstMatch) {
+          matchedLaterBookIds.add(b.id);
+          isEntryDone = true;
+          break;
+        }
+      }
+
       const total = round2(g.taxable + g.igst + g.cgst + g.sgst);
-      const audit = auditNotes[g.id] || auditNotes[`${cleanStr(g.gstin)}_${cleanInv(g.invNo)}`];
+      const audit = auditNotes[g.id] || auditNotes[`${gGstinClean}_${gInvClean}`];
+      const dupMonths = gstr2bInvMonthMap.get(`${gGstinClean}_${gInvClean}`) || [];
+      const hasDup = dupMonths.length > 1;
+
       results.push({
         id: g.id,
-        status: 'Not in Purchase Register',
+        status: isEntryDone ? 'Entry Done' : 'Not in Purchase Register',
         month2b: g.month || workingMonth,
         date: g.date,
         invNo: g.invNo,
@@ -522,6 +580,8 @@ export function computeLiveReconciliation(workingMonth: string = 'Oct-2026'): Li
         cgst: g.cgst,
         sgst: g.sgst,
         total,
+        hasDuplicateMonth: hasDup,
+        duplicateMonthsList: dupMonths,
         auditStatus: audit?.status,
         auditNote: audit?.note
       });
@@ -532,7 +592,7 @@ export function computeLiveReconciliation(workingMonth: string = 'Oct-2026'): Li
   const matched = results.filter((r) => r.status === 'Matched');
   const notMatch = results.filter((r) => r.status === 'Not Match');
   const notIn2b = results.filter((r) => r.status === 'Not in GSTR-2B');
-  const notInBook = results.filter((r) => r.status === 'Not in Purchase Register');
+  const notInBook = results.filter((r) => r.status === 'Not in Purchase Register' || r.status === 'Entry Done');
   const debitNote = results.filter((r) => r.status === 'Debit Note');
 
   const summary: ReconciledInvoiceSummary = {
