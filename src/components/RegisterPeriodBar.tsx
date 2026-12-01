@@ -24,8 +24,35 @@ export default function RegisterPeriodBar({
   const titleInfo = TITLES[view] || TITLES.itc;
 
   return (
-    <div className={`banner ${view === 'steps' ? 'banner-steps' : ''}`}>
-      <div style={{ width: '100%', overflow: 'hidden' }}>
+    <div className={`banner ${view === 'steps' ? 'banner-steps gst-prep-banner' : ''}`}>
+      {view === 'steps' && (
+        <svg
+          viewBox="0 0 1200 70"
+          preserveAspectRatio="none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: '100%',
+            height: '100%',
+            pointerEvents: 'none',
+            zIndex: 1
+          }}
+        >
+          <defs>
+            <linearGradient id="banner_steps_gold_wave" x1="680" y1="70" x2="1200" y2="25" gradientUnits="userSpaceOnUse">
+              <stop stopColor="#FBBF24" />
+              <stop offset="0.5" stopColor="#F59E0B" />
+              <stop offset="1" stopColor="#D97706" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M 660 70 C 850 70 980 48 1200 22 L 1200 70 Z"
+            fill="url(#banner_steps_gold_wave)"
+          />
+        </svg>
+      )}
+      <div style={{ width: '100%', overflow: 'hidden', position: 'relative', zIndex: 2 }}>
         <h1
           style={
             view === 'steps'

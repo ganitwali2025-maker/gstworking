@@ -102,7 +102,120 @@ export default function SettingsView({ settings, onSave }: SettingsViewProps) {
           />
         </div>
 
-        <div style={{ marginTop: '16px', display: 'flex', alignItems: 'center' }}>
+        <h3 style={{ marginTop: '24px', marginBottom: '14px', color: '#4A1A7A' }}>
+          Statutory Compliance & Legal Rates (कानूनी दरें एवं सीमाएं)
+        </h3>
+        <p style={{ fontSize: '13px', color: '#64748b', marginBottom: '14px' }}>
+          कानून में बदलने वाली ब्याज दरें और लेट फीस यहां भरें। कोई भी दर कोड में फिक्स नहीं है।
+        </p>
+        <div className="form">
+          <div className="f">
+            <label htmlFor="s-rate-late">Interest rate on late tax payment (% p.a.)</label>
+            <input
+              id="s-rate-late"
+              type="number"
+              step="0.01"
+              placeholder="e.g. 18"
+              value={formData.interestRateLatePayment ?? ''}
+              onChange={(e) => handleChange('interestRateLatePayment', e.target.value)}
+            />
+          </div>
+          <div className="f">
+            <label htmlFor="s-rate-itc">Interest rate on excess/wrongly availed ITC (% p.a.)</label>
+            <input
+              id="s-rate-itc"
+              type="number"
+              step="0.01"
+              placeholder="e.g. 18 or 24"
+              value={formData.interestRateExcessItc ?? ''}
+              onChange={(e) => handleChange('interestRateExcessItc', e.target.value)}
+            />
+          </div>
+          <div className="f">
+            <label htmlFor="s-fee-g1">Late fee per day (GSTR-1) [₹]</label>
+            <input
+              id="s-fee-g1"
+              type="number"
+              step="1"
+              placeholder="e.g. 50"
+              value={formData.lateFeePerDayGstr1 ?? ''}
+              onChange={(e) => handleChange('lateFeePerDayGstr1', e.target.value)}
+            />
+          </div>
+          <div className="f">
+            <label htmlFor="s-fee-g3b">Late fee per day (GSTR-3B) [₹]</label>
+            <input
+              id="s-fee-g3b"
+              type="number"
+              step="1"
+              placeholder="e.g. 50"
+              value={formData.lateFeePerDayGstr3b ?? ''}
+              onChange={(e) => handleChange('lateFeePerDayGstr3b', e.target.value)}
+            />
+          </div>
+          <div className="f">
+            <label htmlFor="s-fee-cap-g1">Late fee maximum cap (GSTR-1) [₹]</label>
+            <input
+              id="s-fee-cap-g1"
+              type="number"
+              step="100"
+              placeholder="e.g. 10000"
+              value={formData.lateFeeCapGstr1 ?? ''}
+              onChange={(e) => handleChange('lateFeeCapGstr1', e.target.value)}
+            />
+          </div>
+          <div className="f">
+            <label htmlFor="s-fee-cap-g3b">Late fee maximum cap (GSTR-3B) [₹]</label>
+            <input
+              id="s-fee-cap-g3b"
+              type="number"
+              step="100"
+              placeholder="e.g. 10000"
+              value={formData.lateFeeCapGstr3b ?? ''}
+              onChange={(e) => handleChange('lateFeeCapGstr3b', e.target.value)}
+            />
+          </div>
+        </div>
+
+        <h3 style={{ marginTop: '24px', marginBottom: '14px', color: '#0F766E' }}>
+          Rule 86B Settings (नियम 86B प्रतिबंध)
+        </h3>
+        <div className="tog">
+          <span>Rule 86B applicable (CA से पूछकर ऑन करें)</span>
+          <input
+            type="checkbox"
+            checked={Boolean(formData.rule86bApplicable)}
+            onChange={(e) => handleChange('rule86bApplicable', e.target.checked)}
+            aria-label="Rule 86B applicable"
+          />
+        </div>
+        {formData.rule86bApplicable && (
+          <div className="form" style={{ marginTop: '12px' }}>
+            <div className="f">
+              <label htmlFor="s-86b-limit">Rule 86B Turnover / Taxable Limit (₹)</label>
+              <input
+                id="s-86b-limit"
+                type="number"
+                placeholder="e.g. 5000000"
+                value={formData.rule86bThreshold ?? ''}
+                onChange={(e) => handleChange('rule86bThreshold', e.target.value)}
+              />
+            </div>
+            <div className="f">
+              <label htmlFor="s-86b-cash">Rule 86B Minimum Cash Payment (%)</label>
+              <input
+                id="s-86b-cash"
+                type="number"
+                step="0.1"
+                placeholder="e.g. 1"
+                value={formData.rule86bCashMinPct ?? ''}
+                onChange={(e) => handleChange('rule86bCashMinPct', e.target.value)}
+              />
+            </div>
+          </div>
+        )}
+
+        <div style={{ marginTop: '20px', display: 'flex', alignItems: 'center' }}>
           <button type="button" className="btn" onClick={handleSave} disabled={saving}>
             {saving ? 'Saving...' : 'Save changes'}
           </button>

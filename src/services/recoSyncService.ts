@@ -33,6 +33,7 @@ export interface ReconciledItem {
 
 export interface ReconciledInvoiceSummary {
   totalCount: number;
+  total2bCount?: number;
   matchedCount: number;
   notMatchCount: number;
   notIn2bCount: number;
@@ -608,6 +609,7 @@ export function computeLiveReconciliation(workingMonth: string = 'Oct-2026'): Li
 
   const summary: ReconciledInvoiceSummary = {
     totalCount: regularBooks.length + debitNoteBooks.length,
+    total2bCount: gstr2bRecords.filter((g) => g.month === workingMonth).length,
     matchedCount: matched.length,
     notMatchCount: notMatch.length,
     notIn2bCount: notIn2b.length,

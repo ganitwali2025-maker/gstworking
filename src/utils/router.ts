@@ -91,7 +91,7 @@ export function getQueryParams(): { fy?: string; month?: string; tab?: string } 
 /**
  * Builds URL from view and optional fy/month query params
  */
-export function buildUrl(view: ViewType, fy?: string, month?: string): string {
+export function buildUrl(view: ViewType, fy?: string, month?: string, hash?: string): string {
   const path = getPathForView(view);
   const params = new URLSearchParams();
   if (fy && fy !== 'ALL') {
@@ -107,16 +107,35 @@ export function buildUrl(view: ViewType, fy?: string, month?: string): string {
     }
   }
   const queryString = params.toString();
-  return queryString ? `${path}?${queryString}` : path;
+  const base = queryString ? `${path}?${queryString}` : path;
+
+  let targetHash = hash;
+  if (!targetHash && typeof window !== 'undefined' && view === 'steps') {
+    if (window.location.hash && window.location.hash.startsWith('#group-')) {
+      targetHash = window.location.hash;
+    } else {
+      const activeGroup = localStorage.getItem('gst_active_group');
+      if (activeGroup) {
+        targetHash = `#group-${activeGroup.toLowerCase()}`;
+      }
+    }
+  }
+
+  if (targetHash) {
+    const cleanHash = targetHash.startsWith('#') ? targetHash : `#${targetHash}`;
+    return `${base}${cleanHash}`;
+  }
+
+  return base;
 }
 
 /**
  * Programmatically navigate to a view, updating window.history without full page reload
  */
-export function navigateTo(view: ViewType, fy?: string, month?: string, replace = false) {
+export function navigateTo(view: ViewType, fy?: string, month?: string, replace = false, hash?: string) {
   if (typeof window === 'undefined') return;
-  const targetUrl = buildUrl(view, fy, month);
-  const currentUrl = window.location.pathname + window.location.search;
+  const targetUrl = buildUrl(view, fy, month, hash);
+  const currentUrl = window.location.pathname + window.location.search + window.location.hash;
 
   if (currentUrl !== targetUrl) {
     if (replace) {

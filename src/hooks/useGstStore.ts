@@ -76,6 +76,12 @@ export function useGstStore() {
       const currentMatched = getViewFromPath(window.location.pathname);
       if (currentMatched) {
         setViewState(currentMatched);
+        if (currentMatched === 'steps' && !window.location.hash) {
+          const savedGroup = localStorage.getItem('gst_active_group');
+          if (savedGroup) {
+            window.location.hash = `#group-${savedGroup.toLowerCase()}`;
+          }
+        }
       } else {
         setViewState('itc');
         navigateTo('itc', undefined, undefined, true);

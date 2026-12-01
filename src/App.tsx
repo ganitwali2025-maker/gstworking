@@ -165,6 +165,7 @@ export default function App() {
               showToast={showToast}
               fy={fy}
               month={month}
+              settings={settings}
             />
           )}
 
@@ -206,7 +207,13 @@ export default function App() {
           {view === 'reco-matched' && (
             <WorkingStepsDetailSheet
               category="matched"
-              onBack={() => setView('steps')}
+              onBack={() => {
+                try {
+                  localStorage.setItem('gst_active_group', 'B');
+                  window.location.hash = '#group-b';
+                } catch {}
+                setView('steps');
+              }}
               showToast={showToast}
               workingMonth={workingMonth}
             />
@@ -214,7 +221,13 @@ export default function App() {
           {view === 'reco-missing-books' && (
             <WorkingStepsDetailSheet
               category="not-in-book"
-              onBack={() => setView('steps')}
+              onBack={() => {
+                try {
+                  localStorage.setItem('gst_active_group', 'C');
+                  window.location.hash = '#group-c';
+                } catch {}
+                setView('steps');
+              }}
               showToast={showToast}
               workingMonth={workingMonth}
             />
@@ -222,7 +235,13 @@ export default function App() {
           {view === 'reco-missing-2b' && (
             <WorkingStepsDetailSheet
               category="not-in-2b"
-              onBack={() => setView('steps')}
+              onBack={() => {
+                try {
+                  localStorage.setItem('gst_active_group', 'C');
+                  window.location.hash = '#group-c';
+                } catch {}
+                setView('steps');
+              }}
               showToast={showToast}
               workingMonth={workingMonth}
             />
@@ -230,7 +249,13 @@ export default function App() {
           {view === 'reco-not-match' && (
             <WorkingStepsDetailSheet
               category="not-match"
-              onBack={() => setView('steps')}
+              onBack={() => {
+                try {
+                  localStorage.setItem('gst_active_group', 'C');
+                  window.location.hash = '#group-c';
+                } catch {}
+                setView('steps');
+              }}
               showToast={showToast}
               workingMonth={workingMonth}
             />
@@ -238,7 +263,13 @@ export default function App() {
 
           {view === 'old-itc' && (
             <OldItcDetailSheet
-              onBack={() => setView('steps')}
+              onBack={() => {
+                try {
+                  localStorage.setItem('gst_active_group', 'B');
+                  window.location.hash = '#group-b';
+                } catch {}
+                setView('steps');
+              }}
               showToast={showToast}
               workingMonth={workingMonth}
             />
@@ -246,30 +277,36 @@ export default function App() {
 
           {view === 'not-claim-itc' && (
             <NotClaimItcDetailSheet
-              onBack={() => setView('steps')}
+              onBack={() => {
+                try {
+                  localStorage.setItem('gst_active_group', 'C');
+                  window.location.hash = '#group-c';
+                } catch {}
+                setView('steps');
+              }}
               showToast={showToast}
               workingMonth={workingMonth}
             />
           )}
 
-          {!['g1', 'itc-reg', 'rcm', 'g2b', 'rec', 'reco-matched', 'reco-missing-books', 'reco-missing-2b', 'reco-not-match', 'old-itc', 'not-claim-itc'].includes(view) && (
-            <p
-              className="note"
+          {!['g1', 'itc-reg', 'rcm', 'g2b', 'rec'].includes(view) && (
+            <footer
+              className="note app-footer"
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '8px',
-                fontSize: '12.5px',
-                color: '#64748b',
-                letterSpacing: '0.02em',
-                margin: '18px 0 8px',
-                borderTop: '1px solid #e2e8f0',
-                paddingTop: '10px'
+                padding: '16px 20px',
+                marginTop: 'auto',
+                flexShrink: 0,
+                width: '100%',
+                background: 'transparent'
               }}
             >
-              <span>GST Intelligence Suite&trade; | Designed &amp; Developed by <strong style={{ color: '#350B5E' }}>Lokesh Rajak</strong>, Accountant</span>
-            </p>
+              <span style={{ fontSize: '13px', color: '#4A0E4E', fontWeight: 600, letterSpacing: '0.015em' }}>
+                GST Intelligence Suite&trade; | Designed &amp; Developed by <strong style={{ color: '#3B0764', fontWeight: 800 }}>Lokesh Rajak, Accountant</strong>
+              </span>
+            </footer>
           )}
           </ErrorBoundary>
         </div>

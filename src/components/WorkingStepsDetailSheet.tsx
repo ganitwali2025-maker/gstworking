@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx';
 import { useLiveReconciliation } from '../services/recoSyncService';
 import { loadRegisterRows, REGISTER_TABS } from '../services/registerService';
 import { isWorkingMonthLocked, GST_LOCK_CHANGED_EVENT } from '../services/lockService';
-import { getOldItcPool } from '../services/oldItcService';
+import { getOldItcPool, syncOldItcPool } from '../services/oldItcService';
 import defaultRegisters from '../data/defaultRegisters.json';
 
 export type WorkingDetailCategory = 'matched' | 'not-in-book' | 'not-in-2b' | 'not-match';
@@ -67,6 +67,8 @@ export interface DetailSheetRow {
   mismatchFields?: string[];
   auditStatus?: string;
   auditNote?: string;
+  hasDuplicateMonth?: boolean;
+  duplicateMonthsList?: string[];
 }
 
 function cleanStr(val: any): string {
@@ -161,6 +163,7 @@ export default function WorkingStepsDetailSheet({
   // Modals for not-in-2b
   const [viewItem, setViewItem] = useState<DetailSheetRow | null>(null);
   const [auditItem, setAuditItem] = useState<DetailSheetRow | null>(null);
+  const [auditSavingStatus, setAuditSavingStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [auditStatus, setAuditStatus] = useState<string>('Pending');
   const [auditNote, setAuditNote] = useState<string>('');
   const [dataVersion, setDataVersion] = useState(0);
@@ -192,11 +195,13 @@ export default function WorkingStepsDetailSheet({
 
     const handleSync = () => setDataVersion((v) => v + 1);
     window.addEventListener('register-synced', handleSync);
+    window.addEventListener('old-itc-updated', handleSync);
     window.addEventListener('storage', handleSync);
 
     return () => {
       isMounted = false;
       window.removeEventListener('register-synced', handleSync);
+      window.removeEventListener('old-itc-updated', handleSync);
       window.removeEventListener('storage', handleSync);
     };
   }, [workingMonth]);
@@ -225,11 +230,26 @@ export default function WorkingStepsDetailSheet({
       totalContext = 0;
       count = 0;
     } else {
-      // category === 'not-in-2b'
-      // TODO: naya logic yahan
-      selectedRows = [];
-      totalContext = 0;
-      count = 0;
+      // category === 'not-in-2b': permanent monthly record linked with Old ITC / Not Claim pool
+      syncOldItcPool(workingMonth);
+      const pool = getOldItcPool();
+      const poolById = new Map(pool.map((p) => [p.id, p]));
+      const poolByKey = new Map(
+        pool.map((p) => [`${cleanStr(p.gstin)}_${cleanInv(p.invNo)}_${p.originalMonth}`, p])
+      );
+
+      selectedRows = (recoData.notIn2b || []).map((r) => {
+        const key = `${cleanStr(r.gstin)}_${cleanInv(r.invNo)}_${workingMonth}`;
+        const poolItem = poolById.get(r.id) || poolByKey.get(key);
+        const isClaimed = poolItem?.status === 'Matched - Claim' && Boolean(poolItem.claimMonth);
+        return {
+          ...r,
+          status: isClaimed ? `Claimed – ${poolItem!.claimMonth}` : 'Not Claim ITC',
+          month2b: workingMonth
+        };
+      });
+      totalContext = recoData.summary.totalCount;
+      count = recoData.summary.notIn2bCount;
     }
 
     const pct = totalContext > 0 ? ((count / totalContext) * 100).toFixed(1) : '0.0';
@@ -240,7 +260,7 @@ export default function WorkingStepsDetailSheet({
       categoryCount: count,
       matchPercentage: pct
     };
-  }, [recoData, category, dataVersion]);
+  }, [recoData, category, workingMonth, dataVersion]);
 
   // Filter by search term
   const filteredRows = useMemo(() => {
@@ -295,12 +315,13 @@ export default function WorkingStepsDetailSheet({
   };
 
   // Save Audit Note
-  const handleSaveAudit = () => {
+  const handleSaveAudit = async () => {
     if (isLocked) {
       showToast('This month is locked. Audit notes cannot be changed.');
       return;
     }
     if (!auditItem) return;
+    setAuditSavingStatus('saving');
     try {
       const stored = localStorage.getItem('gst_reco_audit_notes');
       const notes = stored ? JSON.parse(stored) : {};
@@ -309,12 +330,19 @@ export default function WorkingStepsDetailSheet({
       notes[auditItem.id] = val;
       notes[key] = val;
       localStorage.setItem('gst_reco_audit_notes', JSON.stringify(notes));
+
+      window.dispatchEvent(new Event('storage'));
+      // Quick normal animation (~250ms)
+      await new Promise(resolve => setTimeout(resolve, 250));
+
+      setAuditSavingStatus('idle');
       showToast(`Audit updated for Invoice ${auditItem.invNo}`);
+      setAuditItem(null);
     } catch (e) {
       console.error(e);
+      setAuditSavingStatus('idle');
       showToast('Failed to save audit note.');
     }
-    setAuditItem(null);
   };
 
   // Visual metadata per category
@@ -383,6 +411,7 @@ export default function WorkingStepsDetailSheet({
         loadRegisterRows(REGISTER_TABS.GSTR2B),
         new Promise((resolve) => setTimeout(resolve, 500))
       ]);
+      syncOldItcPool(workingMonth);
       setDataVersion((v) => v + 1);
       window.dispatchEvent(new Event('storage'));
       window.dispatchEvent(new CustomEvent('register-synced', { detail: { tab: 'all' } }));
@@ -399,25 +428,18 @@ export default function WorkingStepsDetailSheet({
       const exportData = filteredRows.map((r, i) => {
         if (category === 'not-in-2b') {
           return {
-            'S.No': i + 1,
-            'Book Month': workingMonth,
-            '2B Month': '-',
-            'Claim Month': '-',
+            '#': i + 1,
+            'Status': r.status,
+            'Book Month': r.month2b,
+            'Date': r.date,
             'Invoice No.': r.invNo,
             'Supplier GSTIN': r.gstin,
             'Supplier Name': r.supplierName,
-            'Reason': 'Not in 2B: supplier ne return file nahi kiya (possible quarterly filer)',
-            'Status': 'Not in GSTR-2B',
-            'Books Taxable (₹)': r.taxable,
-            'Books IGST (₹)': r.igst,
-            'Books CGST (₹)': r.cgst,
-            'Books SGST (₹)': r.sgst,
-            'Books Total (₹)': r.total,
-            '2B Taxable (₹)': '-',
-            '2B IGST (₹)': '-',
-            '2B CGST (₹)': '-',
-            '2B SGST (₹)': '-',
-            '2B Total (₹)': '-'
+            'Taxable (₹)': r.taxable,
+            'IGST (₹)': r.igst,
+            'CGST (₹)': r.cgst,
+            'SGST (₹)': r.sgst,
+            'Total (₹)': r.total
           };
         }
         return {
@@ -450,35 +472,6 @@ export default function WorkingStepsDetailSheet({
 
   return (
     <section className="detail-sheet-page" style={{ padding: '4px 0 24px 0' }}>
-      {/* Top Verification Check Strip */}
-      {(category === 'not-in-2b' || category === 'not-match') && (
-        <div
-          style={{
-            background: '#ffffff',
-            border: '1.5px solid #e2e8f0',
-            borderLeft: '4px solid #16a34a',
-            padding: '8px 16px',
-            marginBottom: '12px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            fontSize: '12.5px',
-            fontWeight: 700,
-            color: '#1e293b'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span>
-              {/* TODO: naya logic yahan */}
-              Invoices: {categoryRows.length}
-            </span>
-          </div>
-          <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>
-            Working Month: {workingMonth}
-          </span>
-        </div>
-      )}
-
       {/* 2. Total Card Box (with left colored border & 4 metrics) */}
       <div
         style={{
@@ -690,9 +683,9 @@ export default function WorkingStepsDetailSheet({
 
         {/* 5. Main Category Table */}
         <div className="detail-sheet-table-wrapper" style={{ overflowX: 'auto', border: '1px solid #e2e8f0', background: '#ffffff', width: '100%' }}>
-          {category === 'not-in-2b' || category === 'not-match' ? (
+          {category === 'not-match' ? (
             /* ======================================================== */
-            /* 20 COLUMNS TABLE FOR NOT IN GSTR-2B & NOT MATCH SHEETS     */
+            /* 20 COLUMNS TABLE FOR NOT MATCH SHEET                     */
             /* ======================================================== */
             <table className="detail-sheet-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', color: '#1E1747' }}>
               <thead>
@@ -991,14 +984,14 @@ export default function WorkingStepsDetailSheet({
             </table>
           ) : (
             /* ======================================================== */
-            /* STANDARD TABLE FOR MATCHED & NOT-IN-BOOK SHEETS          */
+            /* STANDARD TABLE FOR MATCHED, NOT-IN-BOOK & NOT-IN-2B      */
             /* ======================================================== */
             <table className="detail-sheet-table">
               <thead>
                 <tr>
                   <th style={{ width: '45px', minWidth: '45px', textAlign: 'center' }}>#</th>
                   <th style={{ width: '120px', minWidth: '120px', textAlign: 'center' }}>STATUS</th>
-                  <th style={{ width: '100px', minWidth: '100px', textAlign: 'center' }}>2B MONTH</th>
+                  <th style={{ width: '100px', minWidth: '100px', textAlign: 'center' }}>{category === 'not-in-2b' ? 'BOOK MONTH' : '2B MONTH'}</th>
                   <th style={{ width: '110px', minWidth: '110px', textAlign: 'left' }}>DATE</th>
                   <th style={{ width: '165px', minWidth: '165px', textAlign: 'left' }}>INVOICE NO.</th>
                   <th style={{ width: '160px', minWidth: '160px', textAlign: 'left' }}>SUPPLIER GSTIN</th>
@@ -1030,9 +1023,9 @@ export default function WorkingStepsDetailSheet({
                             padding: '4px 9px',
                             fontSize: '11.5px',
                             fontWeight: 700,
-                            background: row.status === 'Entry Done' ? '#dcfce7' : config.statusPillBg,
-                            color: row.status === 'Entry Done' ? '#15803d' : config.statusPillColor,
-                            border: `1.5px solid ${row.status === 'Entry Done' ? '#86efac' : config.statusPillBorder}`,
+                            background: (row.status === 'Entry Done' || row.status.startsWith('Claimed')) ? '#dcfce7' : config.statusPillBg,
+                            color: (row.status === 'Entry Done' || row.status.startsWith('Claimed')) ? '#15803d' : config.statusPillColor,
+                            border: `1.5px solid ${(row.status === 'Entry Done' || row.status.startsWith('Claimed')) ? '#86efac' : config.statusPillBorder}`,
                             borderRadius: 0,
                             whiteSpace: 'nowrap'
                           }}
@@ -1227,10 +1220,42 @@ export default function WorkingStepsDetailSheet({
               maxWidth: '500px',
               padding: '24px',
               borderRadius: 0,
-              boxShadow: '0 10px 25px rgba(0,0,0,0.2)'
+              boxShadow: '0 10px 25px rgba(0,0,0,0.2)',
+              position: 'relative'
             }}
             onClick={(e) => e.stopPropagation()}
           >
+            {/* In-Modal Quick Normal Round Spinner */}
+            {auditSavingStatus === 'saving' && (
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  background: 'rgba(255, 255, 255, 0.85)',
+                  backdropFilter: 'blur(1.5px)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  zIndex: 200
+                }}
+              >
+                <div
+                  style={{
+                    width: '38px',
+                    height: '38px',
+                    border: '3.5px solid #E2E8F0',
+                    borderTopColor: '#2B0A4F',
+                    borderRadius: '50%',
+                    animation: 'spin 0.6s linear infinite',
+                    marginBottom: '10px'
+                  }}
+                />
+                <div style={{ fontSize: '14px', fontWeight: 700, color: '#1E293B' }}>
+                  Saving...
+                </div>
+              </div>
+            )}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1.5px solid #e2e8f0', paddingBottom: '12px' }}>
               <h3 style={{ margin: 0, fontSize: '18px', color: '#241a3d', fontWeight: 800 }}>
                 Audit Invoice: {auditItem.invNo}
@@ -1296,6 +1321,7 @@ export default function WorkingStepsDetailSheet({
             <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
               <button
                 type="button"
+                disabled={auditSavingStatus !== 'idle'}
                 onClick={() => setAuditItem(null)}
                 style={{
                   background: '#f1f5f9',
@@ -1304,27 +1330,45 @@ export default function WorkingStepsDetailSheet({
                   padding: '8px 18px',
                   fontSize: '13px',
                   fontWeight: 700,
-                  cursor: 'pointer',
-                  borderRadius: 0
+                  cursor: auditSavingStatus !== 'idle' ? 'not-allowed' : 'pointer',
+                  borderRadius: 0,
+                  opacity: auditSavingStatus !== 'idle' ? 0.6 : 1
                 }}
               >
                 Cancel
               </button>
               <button
                 type="button"
+                disabled={isLocked || auditSavingStatus !== 'idle'}
                 onClick={handleSaveAudit}
                 style={{
-                  background: '#2B0A4F',
+                  background: isLocked || auditSavingStatus !== 'idle' ? '#94a3b8' : '#2B0A4F',
                   color: '#ffffff',
                   border: 'none',
                   padding: '8px 22px',
                   fontSize: '13px',
                   fontWeight: 700,
-                  cursor: 'pointer',
-                  borderRadius: 0
+                  cursor: isLocked || auditSavingStatus !== 'idle' ? 'not-allowed' : 'pointer',
+                  borderRadius: 0,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  opacity: isLocked || auditSavingStatus !== 'idle' ? 0.7 : 1
                 }}
               >
-                Save Audit
+                {auditSavingStatus === 'saving' && (
+                  <div
+                    style={{
+                      width: '14px',
+                      height: '14px',
+                      border: '2px solid rgba(255, 255, 255, 0.4)',
+                      borderTopColor: '#ffffff',
+                      borderRadius: '50%',
+                      animation: 'spin 0.75s linear infinite'
+                    }}
+                  />
+                )}
+                {auditSavingStatus === 'saving' ? 'Saving...' : 'Save Audit'}
               </button>
             </div>
           </div>

@@ -63,6 +63,55 @@ export default function Sidebar({ view, setView, isCollapsed }: SidebarProps) {
 
   return (
     <aside className={isCollapsed ? 'collapsed' : ''}>
+      {/* Sidebar Fluid Wave Graphic */}
+      <svg
+        viewBox="0 0 240 380"
+        preserveAspectRatio="none"
+        style={{
+          position: 'absolute',
+          bottom: 0,
+          left: 0,
+          width: '100%',
+          height: '340px',
+          pointerEvents: 'none',
+          zIndex: 1
+        }}
+      >
+        <defs>
+          <linearGradient id="sb_gold_wave" x1="0" y1="210" x2="240" y2="100" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#FBBF24" />
+            <stop offset="0.5" stopColor="#F59E0B" />
+            <stop offset="1" stopColor="#D97706" />
+          </linearGradient>
+          <linearGradient id="sb_purple_soft" x1="0" y1="220" x2="240" y2="90" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#7E22CE" stopOpacity="0.45" />
+            <stop offset="1" stopColor="#581C87" stopOpacity="0.75" />
+          </linearGradient>
+          <linearGradient id="sb_purple_deep" x1="0" y1="380" x2="240" y2="150" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#3B0764" />
+            <stop offset="1" stopColor="#1E0038" />
+          </linearGradient>
+        </defs>
+
+        {/* Upper Soft Purple Swell */}
+        <path
+          d="M 0 215 C 60 170 150 200 240 100 L 240 380 L 0 380 Z"
+          fill="url(#sb_purple_soft)"
+        />
+
+        {/* Middle Golden Ribbon Wave */}
+        <path
+          d="M 0 230 C 65 180 155 210 240 115 L 240 132 C 155 227 65 197 0 247 Z"
+          fill="url(#sb_gold_wave)"
+        />
+
+        {/* Lower Deep Purple Fill */}
+        <path
+          d="M 0 247 C 65 197 155 227 240 132 L 240 380 L 0 380 Z"
+          fill="url(#sb_purple_deep)"
+        />
+      </svg>
+
       <div className="brand" style={isCollapsed ? { justifyContent: 'center', padding: '4px 0 16px' } : {}}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <div className="logo">₹</div>
@@ -70,7 +119,7 @@ export default function Sidebar({ view, setView, isCollapsed }: SidebarProps) {
         </div>
       </div>
 
-      <div className="nav-items" style={{ display: 'flex', flexDirection: 'column', gap: '6px', width: '100%' }}>
+      <div className="nav-items" style={{ display: 'flex', flexDirection: 'column', gap: '6px', width: '100%', position: 'relative', zIndex: 2 }}>
         {navItems.map((item) => {
           const isActive =
             item.id === 'steps'

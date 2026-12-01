@@ -63,6 +63,17 @@ export interface BusinessSettings {
   mismatchAlert: boolean;
   monthlySummaryEmail: boolean;
   itcClaimLastDate?: string;
+  // Statutory Compliance & Risk Settings (empty by default, user-filled)
+  interestRateLatePayment?: string | number;
+  interestRateExcessItc?: string | number;
+  lateFeePerDayGstr1?: string | number;
+  lateFeePerDayGstr3b?: string | number;
+  lateFeeCapGstr1?: string | number;
+  lateFeeCapGstr3b?: string | number;
+  rule86bApplicable?: boolean;
+  rule86bThreshold?: string | number;
+  rule86bCashMinPct?: string | number;
+  gstr9FilingDates?: Record<string, string>;
 }
 
 export interface RcmItem {

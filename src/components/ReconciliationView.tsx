@@ -609,6 +609,7 @@ export default function ReconciliationView({
   // Modals state
   const [viewingRecord, setViewingRecord] = useState<ReconciledInvoice | null>(null);
   const [auditingRecord, setAuditingRecord] = useState<ReconciledInvoice | null>(null);
+  const [auditSavingStatus, setAuditSavingStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [auditFormStatus, setAuditFormStatus] = useState<AuditStatus>('Verified');
   const [auditFormNote, setAuditFormNote] = useState<string>('');
   const [auditEditState, setAuditEditState] = useState<AuditEditState>({
@@ -1263,6 +1264,7 @@ export default function ReconciliationView({
     // Only Books invoices (Matched, Not Match, Not in GSTR-2B, Debit Note) make up Total Invoices
     const booksInvoices = reconciledInvoices.filter((r) => r.status !== 'Not in Purchase Register' && r.status !== 'Entry Done');
     const totalCount = booksInvoices.length;
+    const total2bCount = gstr2bRecords.filter((g) => g.month === workingMonth).length;
     const totalItc = booksInvoices.reduce((acc, r) => acc + (r.bIgst + r.bCgst + r.bSgst), 0);
 
     const matchedList = reconciledInvoices.filter((r) => r.status === 'Matched');
@@ -1288,6 +1290,7 @@ export default function ReconciliationView({
 
     return {
       totalCount,
+      total2bCount,
       totalItc,
       matchedCount,
       matchedItc,
@@ -1300,7 +1303,7 @@ export default function ReconciliationView({
       debitNoteCount,
       debitNoteItc
     };
-  }, [reconciledInvoices]);
+  }, [reconciledInvoices, gstr2bRecords, workingMonth]);
 
   // Broadcast live reconciliation state for external cards & views (one-way sync)
   useEffect(() => {
@@ -1310,6 +1313,7 @@ export default function ReconciliationView({
         updatedAt: Date.now(),
         summary: {
           totalCount: summaryKpis.totalCount,
+          total2bCount: summaryKpis.total2bCount,
           matchedCount: summaryKpis.matchedCount,
           notMatchCount: summaryKpis.notMatchCount,
           notIn2bCount: summaryKpis.notIn2bCount,
@@ -1417,7 +1421,9 @@ export default function ReconciliationView({
     }
     if (!auditingRecord) return;
 
-    const curTaxable = Number(auditEditState.taxable) || 0;
+    setAuditSavingStatus('saving');
+    try {
+      const curTaxable = Number(auditEditState.taxable) || 0;
     const curIgst = Number(auditEditState.igst) || 0;
     const curCgst = Number(auditEditState.cgst) || 0;
     const curSgst = Number(auditEditState.sgst) || 0;
@@ -1619,9 +1625,18 @@ export default function ReconciliationView({
     window.dispatchEvent(new CustomEvent('register-synced', { detail: { tab: REGISTER_TABS.ITC_PURCHASE } }));
     window.dispatchEvent(new Event('storage'));
 
+    // Quick normal animation (~250ms)
+    await new Promise(resolve => setTimeout(resolve, 250));
+
+    setAuditSavingStatus('idle');
     setAuditingRecord(null);
     showToast(liveAllMatch ? `Audit saved! ${auditEditState.invNo} is now Matched (ITC Verified).` : `Audit changes saved for ${auditEditState.invNo}.`);
-  };
+  } catch (err) {
+    console.error(err);
+    setAuditSavingStatus('idle');
+    showToast('Failed to save audit note.');
+  }
+};
 
   // -------------------------------------------------------------
   // Refresh & Lock Actions
@@ -1785,9 +1800,16 @@ export default function ReconciliationView({
       {/* ======================================================== */}
       <div className="reco-kpis-grid">
         {/* Total Invoices */}
-        <div className="reco-kpi-card">
+        <div className="reco-kpi-card" title={`Books Invoice: ${summaryKpis.totalCount} | Govt 2B: ${summaryKpis.total2bCount}`}>
           <div className="reco-kpi-title" style={{ color: '#350b5e' }}>Total Invoices</div>
-          <div className="reco-kpi-count" style={{ color: '#350b5e' }}>{summaryKpis.totalCount}</div>
+          <div className="reco-kpi-count" style={{ color: '#350b5e', whiteSpace: 'nowrap' }}>
+            {summaryKpis.totalCount} <span style={{ fontSize: '18px', fontWeight: 600, color: '#6b21a8', opacity: 0.85 }}>/ {summaryKpis.total2bCount}</span>
+          </div>
+          <div style={{ fontSize: '11px', fontWeight: 600, marginTop: '3px', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <span style={{ color: '#350b5e' }}>Books Invoice</span>
+            <span style={{ color: '#94a3b8' }}>/</span>
+            <span style={{ color: '#6b21a8' }}>Govt 2B</span>
+          </div>
         </div>
 
         {/* Matched (Hara) */}
@@ -2723,10 +2745,43 @@ export default function ReconciliationView({
                 fontFamily: "'Bricolage Grotesque', system-ui, -apple-system, 'Segoe UI', sans-serif",
                 overflow: 'hidden',
                 display: 'flex',
-                flexDirection: 'column'
+                flexDirection: 'column',
+                position: 'relative'
               }}
               onClick={(e) => e.stopPropagation()}
             >
+              {/* In-Modal Quick Normal Round Spinner */}
+              {auditSavingStatus === 'saving' && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    background: 'rgba(255, 255, 255, 0.82)',
+                    backdropFilter: 'blur(2px)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    zIndex: 200,
+                    borderRadius: '16px'
+                  }}
+                >
+                  <div
+                    style={{
+                      width: '42px',
+                      height: '42px',
+                      border: '3.5px solid #E2E8F0',
+                      borderTopColor: '#15803D',
+                      borderRadius: '50%',
+                      animation: 'spin 0.6s linear infinite',
+                      marginBottom: '10px'
+                    }}
+                  />
+                  <div style={{ fontSize: '14.5px', fontWeight: 700, color: '#1E293B' }}>
+                    Saving...
+                  </div>
+                </div>
+              )}
               {/* Top Title Header: GST RecoManager (Audit Mode) */}
               <div
                 style={{
@@ -3341,6 +3396,7 @@ export default function ReconciliationView({
               >
                 <button
                   type="button"
+                  disabled={auditSavingStatus !== 'idle'}
                   onClick={() => setAuditingRecord(null)}
                   style={{
                     height: '42px',
@@ -3351,46 +3407,64 @@ export default function ReconciliationView({
                     border: '1.5px solid #CBD5E1',
                     fontSize: '13px',
                     fontWeight: 700,
-                    cursor: 'pointer',
+                    cursor: auditSavingStatus !== 'idle' ? 'not-allowed' : 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
+                    opacity: auditSavingStatus !== 'idle' ? 0.6 : 1,
                     transition: 'all 0.15s ease'
                   }}
-                  onMouseEnter={(e) => e.currentTarget.style.background = '#F8FAFC'}
-                  onMouseLeave={(e) => e.currentTarget.style.background = '#ffffff'}
+                  onMouseEnter={(e) => {
+                    if (auditSavingStatus === 'idle') e.currentTarget.style.background = '#F8FAFC';
+                  }}
+                  onMouseLeave={(e) => {
+                    if (auditSavingStatus === 'idle') e.currentTarget.style.background = '#ffffff';
+                  }}
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
-                  disabled={isLocked}
+                  disabled={isLocked || auditSavingStatus !== 'idle'}
                   onClick={() => handleSaveAudit()}
                   style={{
                     height: '42px',
                     padding: '0 22px',
                     borderRadius: '8px',
-                    background: isLocked ? '#94a3b8' : '#15803D',
+                    background: isLocked || auditSavingStatus !== 'idle' ? '#94a3b8' : '#15803D',
                     color: '#ffffff',
                     border: 'none',
                     fontSize: '13px',
                     fontWeight: 700,
-                    cursor: isLocked ? 'not-allowed' : 'pointer',
+                    cursor: isLocked || auditSavingStatus !== 'idle' ? 'not-allowed' : 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    boxShadow: isLocked ? 'none' : '0 2px 8px rgba(21, 128, 61, 0.25)',
-                    opacity: isLocked ? 0.6 : 1,
+                    gap: '8px',
+                    boxShadow: isLocked || auditSavingStatus !== 'idle' ? 'none' : '0 2px 8px rgba(21, 128, 61, 0.25)',
+                    opacity: isLocked || auditSavingStatus !== 'idle' ? 0.7 : 1,
                     transition: 'all 0.15s ease'
                   }}
                   onMouseEnter={(e) => {
-                    if (!isLocked) e.currentTarget.style.background = '#166534';
+                    if (!isLocked && auditSavingStatus === 'idle') e.currentTarget.style.background = '#166534';
                   }}
                   onMouseLeave={(e) => {
-                    if (!isLocked) e.currentTarget.style.background = '#15803D';
+                    if (!isLocked && auditSavingStatus === 'idle') e.currentTarget.style.background = '#15803D';
                   }}
                 >
-                  Save Audit
+                  {auditSavingStatus === 'saving' && (
+                    <div
+                      style={{
+                        width: '14px',
+                        height: '14px',
+                        border: '2px solid rgba(255, 255, 255, 0.4)',
+                        borderTopColor: '#ffffff',
+                        borderRadius: '50%',
+                        animation: 'spin 0.75s linear infinite'
+                      }}
+                    />
+                  )}
+                  {auditSavingStatus === 'saving' ? 'Saving...' : 'Save Audit'}
                 </button>
               </div>
             </div>
